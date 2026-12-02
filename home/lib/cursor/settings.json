@@ -61,5 +61,6 @@
   },
   "routeroslsp.baseUrl": "",
   "cursor.composer.queueMessageDefaultBehavior": "steer",
-  "terminal.integrated.tabs.enabled": false
+  "terminal.integrated.tabs.enabled": false,
+  "cursor.general.disableHttp2": true
 }

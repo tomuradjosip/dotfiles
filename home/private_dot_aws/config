@@ -4,26 +4,31 @@ sso_region = eu-central-1
 sso_registration_scopes = sso:account:access
 
 [default]
+ca_bundle = /usr/local/share/netskope/ca-bundle.pem
 output = json
 cli_pager =
 region = eu-central-1
 sso_session = sbcloud
 sso_account_id = 798642997822
-sso_role_name = PowerUserAccess
+sso_role_name = AdministratorAccess
 
 [profile ContentStaging]
+ca_bundle = /usr/local/share/netskope/ca-bundle.pem
+output = json
+cli_pager =
+region = eu-west-1
 sso_session = sbcloud
 sso_account_id = 617709483204
-sso_role_name = PowerUserAccess
-region = eu-west-1
-cli_pager =
+sso_role_name = AdministratorAccess
 
 [profile ContentProduction]
+ca_bundle = /usr/local/share/netskope/ca-bundle.pem
+output = json
+cli_pager =
+region = eu-west-1
 sso_session = sbcloud
 sso_account_id = 486705210074
-sso_role_name = PowerUserAccess
-region = eu-west-1
-cli_pager =
+sso_role_name = AdministratorAccess
 
 [profile BetlerGamingDev]
 sso_session = sbcloud

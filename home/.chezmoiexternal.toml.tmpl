@@ -1,0 +1,6 @@
+{{ if .isWorkComputer -}}
+[".local/bin/kops"]
+    type = "file"
+    url = "https://github.com/kubernetes/kops/releases/download/v1.36.2/kops-darwin-{{ .chezmoi.arch }}"
+    executable = true
+{{ end -}}

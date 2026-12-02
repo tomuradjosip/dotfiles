@@ -56,7 +56,6 @@ packages:
             - "k9s"
             - "crossplane"
             - "hatch"
-            - "kops"
             - "argocd"
             - "velero"
             - "telnet"
