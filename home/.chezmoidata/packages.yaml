@@ -106,6 +106,7 @@ packages:
             - "gimp"
             - "android-platform-tools"
             - "dotnet-sdk"
+            - "codex"
         mas:
             - name: "Wireguard"
               id: 1451685025
