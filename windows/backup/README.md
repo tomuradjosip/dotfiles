@@ -1,0 +1,77 @@
+# Windows backups with Restic
+
+By default, Restic backs up **Documents, Desktop and Pictures** over SFTP.
+The task checks at sign-in and hourly while signed in. It starts on AC power
+when 48 hours have passed since the last successful backup.
+
+## 1. Install prerequisites
+
+Enable Windows OpenSSH Client. In **Administrator PowerShell**, run
+
+```powershell
+winget install --exact --id restic.restic --scope Machine
+Set-Service ssh-agent -StartupType Automatic
+Start-Service ssh-agent
+```
+
+## 2. Configure each machine
+
+Open **regular PowerShell** in this folder as the backup user. Copy the
+[template](backup-config.template.psd1) once. Git ignores the local copy.
+
+```powershell
+if (!(Test-Path .\backup-config.psd1)) { Copy-Item .\backup-config.template.psd1 .\backup-config.psd1 }
+notepad .\backup-config.psd1
+```
+
+Set `Repository` to `sftp:user@host:/repo` using your account and server.
+Choose a unique, stable `Tag` such as `laptop-01`. It names the task and
+local state folder. Review `SshKeyFile`, `Paths` and retention, then save.
+Keep cloud files available locally.
+
+## 3. Connect to the server
+
+```powershell
+. .\settings.ps1
+$key = Join-Path "$HOME\.ssh" $config.SshKeyFile
+New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
+if (!(Test-Path $key)) { ssh-keygen -t ed25519 -f $key -C backup }
+ssh-add $key
+Get-Content "$key.pub"
+```
+
+Send **only the public key** to the server administrator. The server's
+`nixosconfig` repository manages the restricted SFTP account.
+
+Verify the host fingerprint with the administrator before accepting it.
+
+```powershell
+$target = $config.Repository -replace '^sftp:', '' -replace ':/.*$', ''
+sftp -F none -i $key -o IdentitiesOnly=yes $target
+```
+
+Run `ls -la /`. Only `repo` should appear besides dot entries. If you see
+anything else, stop. Type `bye` to exit.
+
+## 4. Schedule backups
+
+Enter the repository password when prompted and save it in a password manager.
+
+| Situation | Run |
+|---|---|
+| New, empty repository | `.\install.ps1 -InitializeRepository` |
+| Existing repository or configuration changes | `.\install.ps1` |
+
+## 5. Verify and restore
+
+Keep the laptop plugged in. The first check starts after about a minute.
+Confirm a recent snapshot before testing a restore to a new folder.
+
+```powershell
+.\backup.ps1 -Mode Status
+.\backup.ps1 -Mode Snapshots
+.\backup.ps1 -Mode Check
+.\backup.ps1 -Mode Restore -RestoreTo "$HOME\Restore-Test"
+```
+
+Run `.\uninstall.ps1` to remove the schedule. Credentials and backups remain.
