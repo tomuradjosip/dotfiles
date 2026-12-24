@@ -13,6 +13,7 @@ if ($Force -and $Mode -ne 'Backup') {
 }
 . "$PSScriptRoot\settings.ps1"
 $marker = Join-Path $state 'last-success'
+$lockPath = Join-Path $state 'backup.lock'
 $log = Join-Path $state 'backup.log'
 $passwordFile = Join-Path $state 'password.xml'
 
@@ -52,12 +53,19 @@ function Get-BackupPaths {
     }
 }
 
-$last = if (Test-Path -LiteralPath $marker) { (Get-Item -LiteralPath $marker).LastWriteTimeUtc }
+function Get-LastSuccess {
+    if (Test-Path -LiteralPath $marker) { (Get-Item -LiteralPath $marker).LastWriteTimeUtc }
+}
+
 if ($Mode -eq 'Status') {
+    $last = Get-LastSuccess
+    $running = (Test-Path -LiteralPath $lockPath) -or (Get-ScheduledTask -TaskName $taskName).State -eq 'Running'
+    if ($running) { 'Backup in progress. Wait for it to finish before starting another run.' }
     Get-ScheduledTaskInfo -TaskName $taskName |
         Select-Object LastRunTime, LastTaskResult, NextRunTime
     if ($last) { "Last successful backup: $($last.ToLocalTime())" }
-    if (!$last -or $last -lt [datetime]::UtcNow.AddDays(-7)) {
+    elseif (!$running) { Write-Warning 'No successful backup recorded yet.' }
+    if ($last -and $last -lt [datetime]::UtcNow.AddDays(-7)) {
         Write-Warning 'No successful backup recorded in the past seven days.'
     }
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 10 }
@@ -78,16 +86,29 @@ switch ($Mode) {
     }
 }
 
-if (!$Force -and $last -and [datetime]::UtcNow -lt $last.AddHours($config.IntervalHours)) {
-    $next = $last.AddHours($config.IntervalHours).ToLocalTime()
-    "Backup skipped. Next eligible at $next. Run .\backup.ps1 -Force to back up now."
+# Task Scheduler's IgnoreNew setting doesn't cover manual PowerShell runs.
+# The open handle owns the lock, so a leftover file cannot block a new run.
+try {
+    $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::OpenOrCreate,
+        [IO.FileAccess]::Write, [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
+} catch [IO.IOException] {
+    $code = $_.Exception.GetBaseException().HResult -band 0xffff
+    # Windows sharing/lock violation or Unix EWOULDBLOCK.
+    if ($code -notin 32, 33, 11, 35) { throw }
+    'Backup already running. Use .\backup.ps1 -Mode Status to check progress.'
     return
-}
-if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1MB) {
-    Move-Item -LiteralPath $log -Destination "$log.1" -Force
 }
 
 try {
+    $last = Get-LastSuccess
+    if (!$Force -and $last -and [datetime]::UtcNow -lt $last.AddHours($config.IntervalHours)) {
+        $next = $last.AddHours($config.IntervalHours).ToLocalTime()
+        "Backup skipped. Next eligible at $next. Run .\backup.ps1 -Force to back up now."
+        return
+    }
+    if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1MB) {
+        Move-Item -LiteralPath $log -Destination "$log.1" -Force
+    }
     "$(Get-Date -Format o) Starting backup" | Out-File -LiteralPath $log -Append -Encoding utf8
     $paths = @(Get-BackupPaths)
     if (!$paths.Count) { throw 'No backup folders configured.' }
@@ -101,6 +122,13 @@ try {
     "$(Get-Date -Format o) Finished" | Out-File -LiteralPath $log -Append -Encoding utf8
     "Backup completed. See $log for details."
 } catch {
-    "$(Get-Date -Format o) ERROR: $_" | Out-File -LiteralPath $log -Append -Encoding utf8
-    throw
+    $failure = $_
+    try {
+        "$(Get-Date -Format o) ERROR: $failure" | Out-File -LiteralPath $log -Append -Encoding utf8
+    } catch {
+        Write-Warning "Could not write to $log."
+    }
+    throw $failure
+} finally {
+    $lock.Dispose()
 }

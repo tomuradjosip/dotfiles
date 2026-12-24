@@ -83,6 +83,8 @@ Enter the repository password when prompted and save it in a password manager.
 
 Run `.\backup.ps1` to respect the interval or `.\backup.ps1 -Force` to back up
 now. Both can run on battery. A successful run restarts the interval.
+If a backup is already running, both commands skip it. Check progress with
+`.\backup.ps1 -Mode Status`.
 
 Keep the laptop plugged in. The first check starts after about a minute.
 Confirm a recent snapshot before testing a restore to a new folder.
