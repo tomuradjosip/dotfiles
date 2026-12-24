@@ -3,10 +3,14 @@
 param(
     [ValidateSet('Backup', 'Init', 'Snapshots', 'Check', 'Status', 'Restore')]
     [string]$Mode = 'Backup',
-    [string]$RestoreTo
+    [string]$RestoreTo,
+    [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Force -and $Mode -ne 'Backup') {
+    throw '-Force only applies to backups. Run .\backup.ps1 -Force to skip the interval check.'
+}
 . "$PSScriptRoot\settings.ps1"
 $marker = Join-Path $state 'last-success'
 $log = Join-Path $state 'backup.log'
@@ -74,7 +78,11 @@ switch ($Mode) {
     }
 }
 
-if ($last -and [datetime]::UtcNow -lt $last.AddHours($config.IntervalHours)) { return }
+if (!$Force -and $last -and [datetime]::UtcNow -lt $last.AddHours($config.IntervalHours)) {
+    $next = $last.AddHours($config.IntervalHours).ToLocalTime()
+    "Backup skipped. Next eligible at $next. Run .\backup.ps1 -Force to back up now."
+    return
+}
 if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1MB) {
     Move-Item -LiteralPath $log -Destination "$log.1" -Force
 }
@@ -91,6 +99,7 @@ try {
         Out-File -LiteralPath $log -Append -Encoding utf8
     Set-Content -LiteralPath $marker -Value ([datetime]::UtcNow.ToString('o'))
     "$(Get-Date -Format o) Finished" | Out-File -LiteralPath $log -Append -Encoding utf8
+    "Backup completed. See $log for details."
 } catch {
     "$(Get-Date -Format o) ERROR: $_" | Out-File -LiteralPath $log -Append -Encoding utf8
     throw

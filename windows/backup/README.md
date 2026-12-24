@@ -31,8 +31,25 @@ Keep cloud files available locally.
 
 ## 3. Connect to the server
 
+If Windows PowerShell reports that running scripts is disabled, run
+`Get-ExecutionPolicy -List`. On a personal PC with the default `Restricted`
+policy and no Group Policy, run this once as the backup user to allow local
+scripts in this session and future scheduled runs.
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+Load the settings. **Stop if you see an error or no key filename appears.**
+
 ```powershell
 . .\settings.ps1
+$config.SshKeyFile
+```
+
+Once you see the filename, prepare the SSH key.
+
+```powershell
 $key = Join-Path "$HOME\.ssh" $config.SshKeyFile
 New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
 if (!(Test-Path $key)) { ssh-keygen -t ed25519 -f $key -C backup }
@@ -62,7 +79,10 @@ Enter the repository password when prompted and save it in a password manager.
 | New, empty repository | `.\install.ps1 -InitializeRepository` |
 | Existing repository or configuration changes | `.\install.ps1` |
 
-## 5. Verify and restore
+## 5. Run manually, verify and restore
+
+Run `.\backup.ps1` to respect the interval or `.\backup.ps1 -Force` to back up
+now. Both can run on battery. A successful run restarts the interval.
 
 Keep the laptop plugged in. The first check starts after about a minute.
 Confirm a recent snapshot before testing a restore to a new folder.
