@@ -16,9 +16,9 @@ if (!(Test-Path -LiteralPath $passwordFile)) {
 }
 
 # Check credentials and server access before replacing an installed task.
-if ($InitializeRepository) { & "$PSScriptRoot\backup.ps1" -Mode Init }
-& "$PSScriptRoot\backup.ps1" -Mode Snapshots
-Copy-Item -LiteralPath "$PSScriptRoot\backup.ps1", "$PSScriptRoot\settings.ps1", $configPath -Destination $state -Force
+$backupScript = Join-Path $PSScriptRoot 'backup.ps1'
+if ($InitializeRepository) { & $backupScript -Mode Init }
+& $backupScript -Mode Snapshots
 
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -31,6 +31,7 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances 
     -DontStopIfGoingOnBatteries
 $settings.DisallowStartIfOnBatteries = $true
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
-    -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$state\backup.ps1`""
+    -WorkingDirectory $PSScriptRoot `
+    -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$backupScript`""
 Register-ScheduledTask -TaskName $taskName -Principal $principal -Action $action `
     -Trigger $triggers -Settings $settings -Force

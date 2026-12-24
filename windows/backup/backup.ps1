@@ -1,7 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Backup', 'Init', 'Snapshots', 'Check', 'Status', 'Restore')]
+    [ValidateSet('Backup', 'Init', 'Snapshots', 'Check', 'Status', 'Restore', 'PreviewRetention')]
     [string]$Mode = 'Backup',
     [string]$RestoreTo,
     [switch]$Force
@@ -73,10 +73,18 @@ if ($Mode -eq 'Status') {
 }
 
 $restic = (Get-Command restic.exe -CommandType Application).Source
+# Keep the same history when the list of source folders changes.
+$groupOptions = @('--tag', $config.Tag, '--group-by', 'host,tags')
+$retentionOptions = @(
+    '--keep-daily', $config.KeepDaily
+    '--keep-weekly', $config.KeepWeekly
+    '--keep-monthly', $config.KeepMonthly
+)
 switch ($Mode) {
     'Init'      { Invoke-Restic init; return }
     'Snapshots' { Invoke-Restic snapshots --tag $config.Tag; return }
     'Check'     { Invoke-Restic check; return }
+    'PreviewRetention' { Invoke-Restic forget @groupOptions @retentionOptions --dry-run; return }
     'Restore' {
         if (!$RestoreTo -or ![IO.Path]::IsPathRooted($RestoreTo) -or (Test-Path -LiteralPath $RestoreTo)) {
             throw 'Supply -RestoreTo with a new, absolute directory path.'
@@ -113,10 +121,9 @@ try {
     $paths = @(Get-BackupPaths)
     if (!$paths.Count) { throw 'No backup folders configured.' }
     $options = foreach ($pattern in $config.Excludes) { '--iexclude'; $pattern }
-    Invoke-Restic backup --tag $config.Tag @options -- @paths |
+    Invoke-Restic backup @groupOptions @options -- @paths |
         Out-File -LiteralPath $log -Append -Encoding utf8
-    Invoke-Restic forget --tag $config.Tag --keep-daily $config.KeepDaily `
-        --keep-weekly $config.KeepWeekly --keep-monthly $config.KeepMonthly --prune |
+    Invoke-Restic forget @groupOptions @retentionOptions --prune |
         Out-File -LiteralPath $log -Append -Encoding utf8
     Set-Content -LiteralPath $marker -Value ([datetime]::UtcNow.ToString('o'))
     "$(Get-Date -Format o) Finished" | Out-File -LiteralPath $log -Append -Encoding utf8

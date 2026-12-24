@@ -2,7 +2,7 @@
 
 By default, Restic backs up **Documents, Desktop and Pictures** over SFTP.
 The task checks at sign-in and hourly while signed in. It starts on AC power
-when 48 hours have passed since the last successful backup.
+once `IntervalHours` has elapsed since the last successful backup.
 
 ## 1. Install prerequisites
 
@@ -72,12 +72,22 @@ anything else, stop. Type `bye` to exit.
 
 ## 4. Schedule backups
 
-Enter the repository password when prompted and save it in a password manager.
+Task Scheduler runs `backup.ps1` directly from this checkout. Keep it in a
+trusted location. Script and config edits take effect on the next run.
+AppData stores the password, logs, lock and last success time.
 
 | Situation | Run |
 |---|---|
 | New, empty repository | `.\install.ps1 -InitializeRepository` |
-| Existing repository or configuration changes | `.\install.ps1` |
+| Existing repository or moved checkout | `.\install.ps1` once |
+
+Save the repository password in a password manager for recovery.
+
+**Upgrading an existing task?** Wait for any backup to finish. Run
+`.\backup.ps1 -Mode PreviewRetention` before reinstalling to see which
+current snapshots would expire. Backups with the same host and tags now
+share one retention policy across folder changes. The next backup can
+expire older snapshots, including the last copy of a removed folder.
 
 ## 5. Run manually, verify and restore
 
