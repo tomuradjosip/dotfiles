@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Restic backup from this Mac to NixOS server at /bulk/backup/laptop-josip
-# Uses SSH config (Host server / server-ip) for SFTP — ensure you can: ssh server
+# Restic backup to the restricted SFTP account on the NixOS server.
+# The account sees the Mac's existing repository at /repo.
 #
 # Prerequisites: restic installed via chezmoi (home packages)
 # Password: set RESTIC_PASSWORD in env or use keychain (see below).
-# Run: restic-laptop-backup.sh   (or use launchd plist for daily run)
+# Run manually or via the on-wake LaunchAgent.
 
 set -euo pipefail
 
@@ -12,11 +12,15 @@ set -euo pipefail
 ts() { while IFS= read -r line; do echo "$(date '+%Y-%m-%d %H:%M:%S') $line"; done; }
 
 # ─── Config (edit to match your setup) ─────────────────────────────────────
-# Must match an SSH Host from ~/.ssh/config (e.g. server or server-ip)
-SSH_HOST="${RESTIC_SSH_HOST:-server}"
-SSH_USER="${RESTIC_SSH_USER:-toka}"
-REMOTE_PATH="/bulk/backup/laptop-josip"
+SSH_HOST="${RESTIC_SSH_HOST:-192.168.10.7}"
+SSH_USER="${RESTIC_SSH_USER:-restic-josip}"
+REMOTE_PATH="/repo"
 export RESTIC_REPOSITORY="sftp:${SSH_USER}@${SSH_HOST}:${REMOTE_PATH}"
+
+# Use the homelab key even when launchd has no other identities loaded.
+run_restic() {
+  restic -o 'sftp.args=-F none -i ~/.ssh/id_homelab -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15' "$@"
+}
 
 # Optional: cache dir (speeds up repeated runs)
 export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-$HOME/.cache/restic}"
@@ -40,6 +44,8 @@ KEEP_DAILY=7
 KEEP_WEEKLY=4
 KEEP_MONTHLY=6
 BACKUP_TAG="macos-laptop"
+# Keep one history per host and tag set when the list of folders changes.
+GROUP_BY="host,tags"
 
 # Excludes within the paths above: junk, dev/build artifacts, logs
 EXCLUDE_PATTERNS=(
@@ -90,21 +96,17 @@ echo "$(date '+%Y-%m-%d %H:%M:%S') Repository: $RESTIC_REPOSITORY"
 echo "$(date '+%Y-%m-%d %H:%M:%S') Paths: ${BACKUP_PATHS[*]}"
 echo "$(date '+%Y-%m-%d %H:%M:%S') Started."
 
-if ! restic snapshots &>/dev/null; then
-  echo "$(date '+%Y-%m-%d %H:%M:%S') Initializing repository..."
-  restic init 2>&1 | ts
-  (( ${PIPESTATUS[0]} )) && exit "${PIPESTATUS[0]}"
-fi
-
-restic backup \
+run_restic backup \
   --verbose \
   --tag "$BACKUP_TAG" \
+  --group-by "$GROUP_BY" \
   "${EXCLUDE_ARGS[@]}" \
   "${BACKUP_PATHS[@]}" 2>&1 | ts
 (( ${PIPESTATUS[0]} )) && exit "${PIPESTATUS[0]}"
 
-restic forget \
+run_restic forget \
   --tag "$BACKUP_TAG" \
+  --group-by "$GROUP_BY" \
   --keep-daily "$KEEP_DAILY" \
   --keep-weekly "$KEEP_WEEKLY" \
   --keep-monthly "$KEEP_MONTHLY" \
